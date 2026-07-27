@@ -1,4 +1,4 @@
-                         /*---------------------------------------------*/
+﻿                         /*---------------------------------------------*/
                          /* The WRITE macro displays one or more pieces */
                          /* of output (tables, notes, graphs, and so    */
                          /* on) that were captured into an ODS document */
@@ -347,7 +347,7 @@ proc document name=&store;
    run; quit;
 
 %if &syserr > 4 %then %let error = 1; %if &error %then %goto veryend;
-ods listing;
+ods listing ;
 
 data _null_;
    call symputx('ls', getoption('ls'), 'L');
@@ -568,7 +568,7 @@ data _ads_doclist(drop=i p);
    English  German       Spanish      French                Italian
    Batch    Batch        Batch        Traitement par lots   Batch
    Crosstab Kreuztabelle TablaCruzada Table a double entr*e Campi incr.
-   Dir      Dir          Dir          R�p.                  Dir
+   Dir      Dir          Dir          R�p.                  Dir
    File     file         Archivo      Fichier               File
    Graph    Grafik       Gr*fico      Graphique             Grafico
    Note     Hinweis      Nota         Note                  Nota
@@ -945,13 +945,15 @@ options source &savenote;
       %end;
       %else %do;
         %if %index(&dest, listing) %then %do;
-          ods listing file="&listingdir/_tmp";
-        %end;
+		  FILENAME LISTTMP "&listingdir/_tmp" ENCODING="&SASencodingTex.";
+          ODS LISTING FILE=LISTTMP ;        
+		%end;
         %if %index(&dest, latex) %then %do;
           ods tagsets.statrep style=&latexstyle
             file="&latexdir/&fname&jh..tex" (notop nobot)
             stylesheet="&rootdir/sas.sty"
-            newfile=output ;
+            newfile=output
+			encoding="&SASencodingTex.";
         %end;
       %end;
       %if not %index(&flow, notes) %then %do; options nonotes; %end;
@@ -984,13 +986,15 @@ options source &savenote;
             kl + 1;
             call symputx('kl', kl, 'L');
             put 'Note: Writing Listing file  : ' fn;
+     	filename outlst "&listingdir/&fname..lst" encoding="&SASEncodingTex.";
           end;
-          file x filevar=fn nopad;
+         file outlst nopad ;
           l = length(line);
           put line $varying. l;
           if _error_ then call symputx('error', '1', 'L');
         run;
-        %if &syserr > 4 %then %let error = 1; %if &error %then %goto endit;
+        filename outlst clear;
+  		%if &syserr > 4 %then %let error = 1; %if &error %then %goto endit;
           options &savenote;
       %end;
     %end;
@@ -1391,7 +1395,8 @@ data _null_; rc = fdelete('__f'); run;
 %let __ls = %sysfunc(getoption(ls));
 
 options nostimer nosource2 nosource;
-proc printto log="&listingdir/__tmp" new; run;
+FILENAME LOGTMP "&listingdir/__tmp" ENCODING='UTF-8';
+proc printto log=LOGTMP new ; run;
 %mend;
 
 
@@ -1415,8 +1420,10 @@ proc printto log=log; run;
 
 options stimer source2 source;
 
+FILENAME LOGTMP "&listingdir/__tmp" ENCODING='UTF-8';
+FILENAME LOGOUT "&listingdir/&__fname..lst" ENCODING='UTF-8';
 data _null_;
-   infile "&listingdir/__tmp" lrecl=%eval(&__ls+4) pad;
+   infile LOGTMP lrecl=%eval(&__ls+4) pad;
    input line $char&__ls..;
    if anycntrl(line) = 0;
    %if &store %then %do;
@@ -1427,7 +1434,7 @@ data _null_;
               compress(line, ' 0123456789') =: '+');
       %end;
    if &range;
-   file "&listingdir/&__fname..lst" lrecl=%eval(&__ls+4);
+   file LOGOUT lrecl=%eval(&__ls+4);
    put line $char&__ls..;
    run;
 
@@ -1521,3 +1528,194 @@ given extension to insure the directory exists and is empty of output files.;
 %mend cleandir;
 
 
+proc format;
+    /* Format pour nombres < 100000 */
+	picture STATREPS
+        1000-<100000='000~009,99' (decsep="," dig3sep=" ")
+        0-<1000='009,99' (decsep="," dig3sep=" ")
+        -1000-<0='009,99' (decsep="," dig3sep=" " prefix='-')
+        -100000-<-1000='000~009,99' (decsep="," dig3sep=" " prefix='-');
+	picture STATREPR
+        1000-<100000='000~009' (decsep="," dig3sep=" ")
+        0-<1000='009' (decsep="," dig3sep=" ")
+        -1000-<0='009' (decsep="," dig3sep=" " prefix='-')
+        -100000-<-1000='000~009' (decsep="," dig3sep=" " prefix='-');
+   
+    /* Format pour nombres >= 100000 */
+	picture STATREPL
+        1000000000-high='000~000~000~009,99' (decsep="," dig3sep=" ")
+        100000-<1000000000='000~000~009,99' (decsep="," dig3sep=" ")
+        1000-<100000='000~009,99' (decsep="," dig3sep=" ")
+        0-<1000='009,99' (decsep="," dig3sep=" ")
+        -1000-<0='009,99' (decsep="," dig3sep=" " prefix='-')
+        -100000-<-1000='000~009,99' (decsep="," dig3sep=" " prefix='-')
+        -1000000000-<-100000='000~000~009,99' (decsep="," dig3sep=" " prefix='-')
+        low -< -1000000000='000~000~000~009,99' (decsep="," dig3sep=" " prefix='-');
+	picture STATREPK
+        1000000000-high='000~000~000~009' (decsep="," dig3sep=" ")
+        100000-<1000000000='000~000~009' (decsep="," dig3sep=" ")
+        1000-<100000='000~009' (decsep="," dig3sep=" ")
+        0-<1000='009' (decsep="," dig3sep=" ")
+        -1000-<0='009' (decsep="," dig3sep=" " prefix='-')
+        -100000-<-1000='000~009' (decsep="," dig3sep=" " prefix='-')
+        -1000000000-<-100000='000~000~009' (decsep="," dig3sep=" " prefix='-')
+        low -< -1000000000='000~000~000~009' (decsep="," dig3sep=" " prefix='-');
+    
+    /* Format pour pourcentages/petits nombres */
+    picture STATREPC 
+        other='0~009,9900' (mult=1000000);
+    
+    /* Format date dd/mm/yyyy */
+    picture STATREPD
+        low-high='%0d/%0m/%Y' (datatype=date);
+run;
+%macro STATREPResults(variable,format);
+ filename outtex "&SAStoTexname" encoding="utf-8" mod;
+ file outtex termstr=nl mod;
+ put "\def\&variable{" &variable &format '}';
+%mend;
+
+%macro STATREPAllResults();
+    array _all _numeric_;
+  filename outtex "&SAStoTexname" encoding="utf-8" ;
+   file outtex termstr=nl mod;
+    
+    do over _all;
+        a = vname(_all);
+        fmt = vformat(_all);
+        
+        /* Test si variable de type date (format date appliqué) */
+        if index(upcase(fmt),'DATE') or index(upcase(fmt),'DDMMYY') or 
+           index(upcase(fmt),'MMDDYY') or index(upcase(fmt),'YYMMDD') or
+           index(upcase(fmt),'EURDFDD') or index(upcase(fmt),'NLDATE') or
+           (_all >= 0 and _all < 100000 and mod(_all,1)=0 and 
+            vformat(_all) in ('BEST','F','') and a ne '') then do;
+            /* Vérification additionnelle : valeur dans la plage des dates SAS */
+            if _all >= -109572 and _all <= 157377 then do;
+                put '\def\' a '{' _all STATREPD. '}';
+            end;
+            else do;
+                /* Ce n'est pas une date, traiter comme nombre normal */
+                if abs(_all) >= 100000 then
+                    put '\def\' a '{' _all STATREPL. '}';
+                else if abs(_all) < 1 and _all ne . then
+                    put '\def\' a '{' _all STATREPC. '}';
+                else if _all ne . then
+                    put '\def\' a '{' _all STATREPS. '}';
+            end;
+        end;
+        /* Sinon traiter comme nombre normal */
+        else do;
+            if abs(_all) >= 100000 then do;
+				if mod(_all,1)=0 then
+                put '\def\' a '{' _all STATREPK. '}';
+				else
+                put '\def\' a '{' _all STATREPL. '}';
+				end;
+            else if abs(_all) < 1 and _all ne . then
+                put '\def\' a '{' _all STATREPC. '}';
+            else if _all ne . then do;
+				if mod(_all,1)=0 then
+                put '\def\' a '{' _all STATREPR. '}';
+				else
+                put '\def\' a '{' _all STATREPS. '}';
+				end;
+        end;
+    end;
+DROP A FMT;
+%mend;
+
+%MACRO STATREPMACROVAR(variable);
+DATA _NULL_;
+&variable = &&&variable;
+%STATREPALLRESULTS()
+;RUN;
+%MEND;
+
+
+PROC IML;
+START STATREPFormatValue(value, varName);
+    ligne = "";
+
+    IF value = . THEN RETURN(ligne);
+
+    IF value >= -109572 & value <= 157377 & MOD(value,1)=0
+       & INDEX(UPCASE(varName),'DATE')>0 THEN
+        ligne = STRIP(PUTN(value, 'STATREPD.'));
+
+    ELSE IF ABS(value) >= 100000 THEN DO;
+        IF MOD(value,1)=0 THEN
+            ligne = STRIP(PUTN(value, 'STATREPK.'));
+        ELSE
+            ligne = STRIP(PUTN(value, 'STATREPL.'));
+    END;
+
+    ELSE IF ABS(value) < 1 THEN
+        ligne = STRIP(PUTN(value, 'STATREPC.'));
+
+    ELSE DO;
+        IF MOD(value,1)=0 THEN
+            ligne = STRIP(PUTN(value, 'STATREPR.'));
+        ELSE
+            ligne = STRIP(PUTN(value, 'STATREPS.'));
+    END;
+
+    RETURN(ligne);
+FINISH;
+
+START STATREPResult(variable);
+    varName = PARENTNAME("variable");
+    n = NROW(variable);
+    p = NCOL(variable);
+	v=variable;
+IF p=1 & n>1 THEN DO; V=v`;p=n; n=1; END;
+    latex = "";
+
+DO i = 1 TO n;
+    row = "";
+    DO j = 1 TO p;
+        cell = STATREPFormatValue(v[i,j], varName);
+        IF cell ^= "" THEN DO;
+            IF j > 1 THEN row = row + " & ";
+            row = row + cell;
+        END;
+    END;
+    IF i > 1 THEN latex = latex + " \\ ";
+    latex = latex + row;
+END;
+IF n=1 & p=1 THEN
+    ligne = "\def\" + STRIP(varName) + " {" + latex + "}";
+
+ELSE DO;
+    tabspec = "*{" + STRIP(CHAR(p)) + "}{c}";
+    ligne = "\def\" + STRIP(varName)
+          + " {\begin{center}\begin{tabular}{"
+          + tabspec + "}"
+          + latex
+          + "\end{tabular}\end{center}}";
+END;
+
+EDIT WORK._STATREP_TEMP_;
+APPEND FROM ligne;
+CLOSE WORK._STATREP_TEMP_;
+FINISH;
+
+STORE MODULE=( STATREPResult STATREPFormatValue );
+QUIT;
+
+
+DATA WORK._STATREP_TEMP_;
+LENGTH LIGNE $256;
+STOP;
+RUN;
+QUIT;
+
+%MACRO STATREPIMLWrite();
+DATA _NULL_;
+    SET WORK._STATREP_TEMP_;
+    FILENAME outtex "&SAStoTexname" ENCODING="utf-8";
+    FILE outtex TERMSTR=NL MOD;
+    PUT LIGNE;
+RUN;
+
+%MEND STATREPIMLWrite;

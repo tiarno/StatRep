@@ -10,15 +10,36 @@
 %%             generates the SAS results used in the source document.
 %%             The package helps to support reproducible research.
 %% 
-%% E-mail: tim.arnold@sas.com
+%% E-mail: Martial.Phelippe-GuinvarcH@univ-lemans.fr
+%% 
 %% ----------------------------------------------------------------
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{statrep}[2015/09/15 v1.07 The statrep package]
+\ProvidesPackage{statrep}[2026/04/28 v2.0 The statrep package]
+
 \RequirePackage{verbatim}
 \RequirePackage{graphicx}
-\RequirePackage{xkeyval}
-\RequirePackage{calc}
 \RequirePackage{ifthen}
+\RequirePackage{calc}
+\RequirePackage{etoolbox}
+\RequirePackage{xkeyval}
+\newif\ifSASServer
+\SASServerfalse % Default is Workstation
+\DeclareOptionX{SASmode}{\setkeys{statrep}{SASmode=#1}}
+\define@key{statrep}{SASmode}{%
+  \ifstrequal{#1}{Server}{% if value is 'Server'
+    \SASServertrue
+    \PackageInfo{statrep}{Mode SAS: Serveur (utilise \string&\string_SASPROGRAMFILE).}
+  }{% If value is not 'Serveur', we control if it is 'WorkStation'
+    \ifstrequal{#1}{WorkStation}{%
+      \SASServerfalse
+      \PackageInfo{statrep}{Mode SAS: WorkStation (use ./).}
+    }{%
+      % If value is unknown, we print an warning
+      \SASServerfalse
+      \PackageWarning{statrep}{Unknown value for SASmode (#1). Default use of WorkStation (uses ./).}
+    }%
+  }%
+}
 \newif\ifSR@generate\SR@generatetrue
 \DeclareOptionX{generate}[true]{\@nameuse{SR@generate#1}}
 \DeclareOptionX{color}[true]{%
@@ -29,9 +50,29 @@
 \DeclareOptionX{figname}{\PassOptionsToPackage{\CurrentOption}{longfigure}}
 \DeclareOptionX{resetby}{\PassOptionsToPackage{\CurrentOption}{longfigure}}
 \ProcessOptionsX
+\providecommand{\SR@encoding}{utf-8}
+\def\statrep@map@sas@encoding#1{%
+ \def\SR@encoding{utf-8}
+ \ifstrequal{#1}{utf8}{\def\SR@encoding{utf-8}}{}%
+ \ifstrequal{#1}{utf8x}{\def\SR@encoding{utf-8}}{}%
+ \ifstrequal{#1}{latin1}{\def\SR@encoding{wlatin1}}{}%
+ \ifstrequal{#1}{latin9}{\def\SR@encoding{wlatin1}}{}%
+ \ifstrequal{#1}{ansinew}{\def\SR@encoding{wlatin1}}{}%
+}
+\AtBeginDocument{%
+\@ifpackageloaded{inputenc}{%
+      \statrep@map@sas@encoding{\inputencodingname}%
+      \PackageInfo{statrep}{Encodind LaTeX ({\inputencodingname}) detected and mapped to SAS:
+      \\SR@encoding.}
+    }{%
+      % else, default utf-8 is retained.
+      \PackageInfo{statrep}{inputenc unfund. Default SAS encoding: \\SR@encoding utf-8.}
+      }
+}
 \IfFileExists{sas.sty}
   {\RequirePackage{sas}}
   {\relax}
+\IfFileExists{\jobname _VarSAStoTex.tex}{\input{\jobname _VarSAStoTex.tex}}{} 
 \RequirePackage{longfigure}
 \ifSR@generate\def\SR@writepgm{\immediate\write}
 \else\let\SR@writepgm\@gobbletwo
@@ -72,11 +113,15 @@
    height   = \@empty, pagesize = \@empty}{}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %% Edit this line to point to the location of the StatRep macros.
-\def\SRmacropath{statrep_macros.sas}
+\def\SRmacropath{\SRrootdir/statrep_macros.sas}
 %%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%%
 %%    The following statements define line size, page size, graphic resolution,
 %%    and also specify the default ODS output style:
+\ifSASServer
+\def\SRrootdir{&currentpath}
+\else
 \def\SRrootdir{.}
+\fi
 \def\SRlinesize{80}
 \def\SRpagesize{500}
 \def\SRdpi{300}
@@ -89,8 +134,8 @@
 \def\SRlistingdir{\SRrootdir/lst}
 \def\SRlatexdir{\SRrootdir/tex}
 \def\SRdefaultdests{listing}
-\def\SRprogramname{\jobname_SR.sas}
-\def\SRpreamblename{\jobname_SR_preamble.sas}
+\edef\SRprogramname{\jobname_SR.sas}
+\edef\SRpreamblename{\jobname_SR_preamble.sas}
 \def\SRmacroinclude{\@percentchar include "\SRmacropath" /nosource;}
 \def\SRsasprogramline{%
 \@percentchar cleandir(\SRrootdir, tex, tex);^^J%
@@ -136,6 +181,7 @@
   \SR@writepgm\SR@tempfile@stream{\@percentchar let defaultdpi=\SRdpi;}
   \SR@writepgm\SR@tempfile@stream{\@percentchar let odsgraphopts=\SRodsgraphopts;}
   \SR@writepgm\SR@tempfile@stream{\@percentchar let defaultdests=\SRdefaultdests;}
+  \SR@writepgm\SR@tempfile@stream{\@percentchar let SASencodingTex=\SR@encoding;}
   \SR@writepgm\SR@tempfile@stream{}
   \SR@writepgm\SR@tempfile@stream{options nodate nonumber}
   \SR@writepgm\SR@tempfile@stream{ls=&defaultlinesize ps=&defaultpagesize}
@@ -148,6 +194,21 @@
   \immediate\closeout\SR@tempfile@stream
   \immediate\openout\SR@program@stream\SRprogramname
   \SR@writepgm\SR@program@stream{\SR@preambletext}
+  \SR@writepgm\SR@program@stream{FILENAME current "&_SASPROGRAMFILE"; *** get the full name of the file;}
+  \SR@writepgm\SR@program@stream{\@percentchar LET fullpath = \@percentchar sysfunc(pathname(current));}
+  \SR@writepgm\SR@program@stream{\@percentchar LET SAStoTexname = \@percentchar scan(&fullpath, -2, '/.\\');}
+  \SR@writepgm\SR@program@stream{\@percentchar IF \@percentchar index(&SAStoTexname,_SR) \@percentchar then \@percentchar DO;}
+  \SR@writepgm\SR@program@stream{\@percentchar LET SAStoTexname=\@percentchar substr(&SAStoTexname,1,\@percentchar index(&SAStoTexname,_SR)-1);}
+  \SR@writepgm\SR@program@stream{\@percentchar END;}
+  \SR@writepgm\SR@program@stream{\@percentchar let currentpath = \@percentchar substr(&fullpath, 1, \@percentchar length(&fullpath) -}
+  \SR@writepgm\SR@program@stream{\@percentchar length(\@percentchar scan(&fullpath, -1, '/\\'))-1 );}
+  \SR@writepgm\SR@program@stream{\@percentchar put &fullpath &currentpath;}
+  \SR@writepgm\SR@program@stream{\@percentchar let rc = \@percentchar sysfunc(dlgcdir(&currentpath));}
+  \SR@writepgm\SR@program@stream{\@percentchar LET SAStoTexname = &SAStoTexname._VarSAStoTex.tex;}
+  \SR@writepgm\SR@program@stream{\@percentchar put &SAStoTexname;}
+  \SR@writepgm\SR@program@stream{ FILENAME outtex "&SAStoTexname" ENCODING="utf-8";}
+  \SR@writepgm\SR@program@stream{ DATA _NULL_; FILE outtex LRECL=32767; RUN;}
+  \SR@writepgm\SR@program@stream{ FILENAME outtex CLEAR;}
   \SR@writepgm\SR@program@stream{\@percentchar include "\SRrootdir/\SRpreamblename" /nosource;}
   \SR@writepgm\SR@program@stream{/* Remove all output files. */}
   \SR@writepgm\SR@program@stream{\SRsasprogramline}
@@ -497,6 +558,7 @@
       \endlongfigure\egroup%
     \unsloppy%
 }
+%%
 %% Copyright (C) 2015 by SAS Institute Inc. <tim.arnold@sas.com>
 %% 
 %% This work consists of the files
